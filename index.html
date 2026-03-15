@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>FNAC PC++ 4.0 ADM</title>
+    <style>
+        body { 
+            background: #000; color: #fff; font-family: monospace; text-align: center; margin: 0; 
+            user-select: none; overflow: hidden;
+        }
+        #game-outer-container { display: flex; justify-content: center; align-items: center; width: 100vw; height: 100vh; background: #000; }
+        #game-container { width: 1024px; height: 768px; position: relative; border: 2px solid #333; background: #000; overflow: hidden; }
+        
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; z-index: 100; }
+        
+        #menu-screen { 
+            background-image: url('menu.png'); background-size: cover; background-position: center; 
+            align-items: flex-start; padding-left: 60px; justify-content: center;
+        }
+
+        .game-title { text-align: left; font-size: 48px; line-height: 1.1; margin-bottom: 40px; text-shadow: 3px 3px #000; font-weight: bold; }
+        .button-stack { display: flex; flex-direction: column; gap: 15px; }
+
+        #transition-screen { background: #000; z-index: 4000; align-items: center; justify-content: center; }
+        
+        .menu-btn { padding: 15px 30px; font-size: 22px; background: rgba(0,0,0,0.8); color: #fff; border: 2px solid #fff; cursor: pointer; width: 220px; text-align: left; }
+        .menu-btn:hover { background: #fff; color: #000; transition: 0.2s; }
+        
+        .zerado { border-color: #0f0 !important; color: #0f0 !important; }
+        .zerado:hover { background: #0f0 !important; color: #000 !important; }
+
+        #hud { display: flex; justify-content: space-around; background: #111; padding: 12px; border-bottom: 2px solid #444; z-index: 50; position: relative; }
+        
+        #monitor { height: 579px; position: relative; background-color: #000; overflow: hidden; z-index: 5; }
+        #cam-fundo { position: absolute; width: 100%; height: 100%; background-size: 100% 100%; z-index: 1; }
+        #cam-sprite { position: absolute; width: 100%; height: 100%; background-size: 100% 100%; z-index: 2; pointer-events: none; }
+        #cam-mesa { position: absolute; width: 100%; height: 100%; background-size: 100% 100%; z-index: 3; pointer-events: none; }
+
+        #controls { height: 137px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 18px; background: #1a1a1a; z-index: 50; position: relative; }
+        .control-btn { background: #222; color: #eee; border: 2px solid #444; cursor: pointer; text-transform: uppercase; font-weight: bold; font-family: monospace; }
+        
+        #math-ui { 
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+            background: rgba(255, 255, 255, 0.95); color: #000; padding: 30px; border: 4px solid #f00; z-index: 200; min-width: 250px; border-radius: 8px;
+        }
+
+        #jumpscare-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5000; background: #000; display: flex; align-items: center; justify-content: center; }
+        #jumpscare-img { width: 100%; height: 100%; object-fit: cover; }
+
+        .hidden { display: none !important; }
+        .shake { animation: shake-anim 0.05s infinite; }
+        @keyframes shake-anim { 0% { transform: translate(2px, 2px); } 50% { transform: translate(-3px, -2px); } 100% { transform: translate(2px, 3px); } }
+        @keyframes blink-red { 0% { background: #222; } 50% { background: #ff0000; } 100% { background: #222; } }
+        .blink { animation: blink-red 0.4s infinite !important; }
+    </style>
+</head>
+<body>
+    <audio id="audio-lobby" src="lobby.mp3" loop></audio>
+    <audio id="audio-trilha" src="musica_tensa.mp3" loop></audio>
+    <audio id="audio-jumpscare" src="gritos.mp3"></audio>
+
+    <div id="game-outer-container">
+        <div id="game-container">
+            <div id="jumpscare-container" class="hidden"><img id="jumpscare-img" src="cleiton_jumpscare.png"></div>
+
+            <div id="transition-screen" class="screen hidden">
+                <h1 id="trans-night-text" style="font-size: 70px;">NOITE 1</h1>
+                <button class="menu-btn" style="text-align:center; width: auto;" onclick="startActiveNight()">INICIAR NOITE</button>
+            </div>
+
+            <div id="menu-screen" class="screen">
+                <div class="game-title">Five<br>Nights<br>At<br>Cleiton</div>
+                <div id="main-btns" class="button-stack">
+                    <button class="menu-btn" onclick="iniciarMenu()">JOGAR</button>
+                    <button class="menu-btn" onclick="alert('Créditos: FNAC PC++ Team')">CRÉDITOS</button>
+                </div>
+                <div id="diff-btns" class="button-stack hidden">
+                    <button id="btn-facil" class="menu-btn" onclick="setupGame('facil')">FÁCIL</button>
+                    <button id="btn-normal" class="menu-btn" onclick="setupGame('normal')">NORMAL</button>
+                    <button id="btn-dificil" class="menu-btn" onclick="setupGame('dificil')">DIFÍCIL</button>
+                </div>
+            </div>
+
+            <div id="game-ui" class="hidden">
+                <div id="hud">
+                    <div>ENERGIA: <span id="energy-val">100</span>%</div>
+                    <div>NOITE: <span id="night-val">1</span></div>
+                    <div>TEMPO: <span id="clock-val">12</span> AM</div>
+                </div>
+                <div id="monitor">
+                    <div id="cam-fundo"></div>
+                    <div id="cam-sprite"></div>
+                    <div id="cam-mesa"></div>
+                    <div id="math-ui" class="hidden">
+                        <div onclick="cancelMath()" style="float:right; cursor:pointer; color:red; font-weight:bold; font-size: 20px;">X</div>
+                        <p id="math-question" style="font-weight:bold; color: #000; font-size: 18px;"></p>
+                        <input type="number" id="math-answer" style="width: 100px; font-size: 18px;">
+                        <button onclick="checkMath()">OK</button>
+                    </div>
+                </div>
+                <div id="controls">
+                    <button class="control-btn" onclick="changeRoom('corredor_fundo')">CAM 01</button>
+                    <button class="control-btn" onclick="changeRoom('lab_fundo')">CAM 02</button>
+                    <button class="control-btn" onclick="changeRoom('biblioteca_fundo')">CAM 03</button>
+                    <button id="door-btn" class="control-btn" onclick="openMathPopup()">PORTA</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let energy = 100, clock = 12, currentNight, currentDifficulty;
+        let gameActive = false, doorClosed = false, currentRoom = "";
+        let cleitonPos = 0; 
+        let moveTimer, clockTimer, jumpscareTimer;
+        let savedQuestion = null, savedAnswer = null;
+
+        const diffTimes = { 'facil': 13000, 'normal': 10000, 'dificil': 8000 };
+
+        window.onload = function() {
+            let sn = sessionStorage.getItem('night'), sd = sessionStorage.getItem('difficulty');
+            const lobbySom = document.getElementById('audio-lobby');
+            const jumpscareSom = document.getElementById('audio-jumpscare');
+            
+            lobbySom.volume = 0.3;
+            jumpscareSom.volume = 1.0; 
+            
+            atualizarBotoesZerados();
+            if (sn && sd) {
+                currentNight = parseInt(sn); currentDifficulty = sd;
+                document.getElementById('menu-screen').classList.add('hidden');
+                document.getElementById('trans-night-text').innerText = "NOITE " + currentNight;
+                document.getElementById('transition-screen').classList.remove('hidden');
+            } else { lobbySom.play().catch(() => {}); }
+        };
+
+        function atualizarBotoesZerados() {
+            if(sessionStorage.getItem('zerou_facil')) document.getElementById('btn-facil').classList.add('zerado');
+            if(sessionStorage.getItem('zerou_normal')) document.getElementById('btn-normal').classList.add('zerado');
+            if(sessionStorage.getItem('zerou_dificil')) document.getElementById('btn-dificil').classList.add('zerado');
+        }
+
+        function iniciarMenu() {
+            const lobbySom = document.getElementById('audio-lobby');
+            lobbySom.volume = 0.3;
+            lobbySom.play().catch(() => {});
+            showDifficulty();
+        }
+
+        function showDifficulty() { 
+            document.getElementById('main-btns').classList.add('hidden'); 
+            document.getElementById('diff-btns').classList.remove('hidden'); 
+            atualizarBotoesZerados();
+        }
+
+        function setupGame(diff) {
+            const lobbySom = document.getElementById('audio-lobby');
+            lobbySom.pause(); lobbySom.currentTime = 0;
+            currentDifficulty = diff; currentNight = 1;
+            sessionStorage.setItem('night', 1); sessionStorage.setItem('difficulty', diff);
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('trans-night-text').innerText = "NOITE 1";
+            document.getElementById('transition-screen').classList.remove('hidden');
+        }
+
+        function startActiveNight() {
+            gameActive = true; energy = 100; clock = 12; cleitonPos = 0;
+            savedQuestion = null;
+            document.getElementById('transition-screen').classList.add('hidden');
+            document.getElementById('game-ui').classList.remove('hidden');
+            document.getElementById('audio-trilha').play();
+            updateHUD(); startClock(); planMove();
+        }
+
+        function updateHUD() {
+            document.getElementById('energy-val').innerText = energy;
+            document.getElementById('night-val').innerText = currentNight;
+            document.getElementById('clock-val').innerText = clock;
+        }
+
+        function startClock() {
+            clockTimer = setInterval(() => {
+                clock++; if(clock > 12) clock = 1;
+                document.getElementById('clock-val').innerText = clock;
+                if(clock === 6) winNight();
+            }, 30000);
+        }
+
+        function planMove() {
+            if(!gameActive) return;
+            moveTimer = setTimeout(moveCleiton, diffTimes[currentDifficulty]);
+        }
+
+        function moveCleiton() {
+            if(!gameActive) return;
+            cleitonPos++;
+            if(cleitonPos === 4) {
+                setTimeout(() => { if(gameActive && cleitonPos === 4) document.getElementById('door-btn').classList.add('blink'); }, Math.max(diffTimes[currentDifficulty] - 5000, 0));
+                jumpscareTimer = setTimeout(triggerJumpscare, diffTimes[currentDifficulty]);
+            } else { planMove(); }
+        }
+
+        function changeRoom(room) {
+            if(!gameActive || energy <= 0) return;
+            currentRoom = room;
+            const fundo = document.getElementById('cam-fundo');
+            const sprite = document.getElementById('cam-sprite');
+            const mesa = document.getElementById('cam-mesa');
+            fundo.style.backgroundImage = `url('${room}.png')`;
+            let base = room.replace('_fundo', '');
+            let showCleiton = false;
+            if(base === "corredor" && cleitonPos === 1) showCleiton = true;
+            if(base === "lab" && cleitonPos === 2) showCleiton = true;
+            if(base === "biblioteca" && cleitonPos === 3) showCleiton = true;
+            sprite.style.backgroundImage = showCleiton ? "url('cleiton.png')" : "none";
+            mesa.style.backgroundImage = (base === "lab") ? "url('mesa.png')" : "none";
+            energy -= 1; updateEnergyDisplay();
+        }
+
+        function updateEnergyDisplay() {
+            document.getElementById('energy-val').innerText = Math.max(0, energy);
+            if(energy <= 0 && gameActive) triggerJumpscare();
+        }
+
+        function openMathPopup() {
+            if (doorClosed || !gameActive) return;
+            if (savedQuestion === null) generateMath();
+            document.getElementById('math-question').innerText = "DESAFIO: " + savedQuestion;
+            document.getElementById('math-ui').classList.remove('hidden');
+            document.getElementById('math-answer').value = ""; document.getElementById('math-answer').focus();
+        }
+
+        function generateMath() {
+            let n1, n2;
+            if(currentNight === 1) { n1 = Math.floor(Math.random()*101); n2 = Math.floor(Math.random()*101); savedQuestion = n1+"+"+n2; savedAnswer = n1+n2; }
+            else if(currentNight === 2) { n1 = Math.floor(Math.random()*101); n2 = Math.floor(Math.random()*(n1+1)); savedQuestion = n1+"-"+n2; savedAnswer = n1-n2; }
+            else if(currentNight === 3) { n1 = Math.floor(Math.random()*11); n2 = Math.floor(Math.random()*11); savedQuestion = n1+"x"+n2; savedAnswer = n1*n2; }
+            else if(currentNight === 4) { savedAnswer = Math.floor(Math.random()*10)+1; n2 = Math.floor(Math.random()*10)+1; n1 = savedAnswer*n2; savedQuestion = n1+"/"+n2; }
+            else if(currentNight === 5) { n1 = Math.floor(Math.random()*11); savedQuestion = n1+"²"; savedAnswer = n1*n1; }
+            else { savedAnswer = Math.floor(Math.random()*11); n1 = savedAnswer*savedAnswer; savedQuestion = "√"+n1; }
+        }
+
+        function checkMath() {
+            let ans = parseInt(document.getElementById('math-answer').value);
+            
+            if (ans === savedAnswer) {
+                doorClosed = true; savedQuestion = null;
+                document.getElementById('math-ui').classList.add('hidden');
+                const btn = document.getElementById('door-btn');
+                btn.innerText = "FECHADA"; btn.style.background = "#500";
+                energy -= 10; updateEnergyDisplay();
+                if(cleitonPos === 4) { clearTimeout(jumpscareTimer); btn.classList.remove('blink'); cleitonPos = 0; planMove(); }
+                setTimeout(() => { doorClosed = false; btn.innerText = "PORTA"; btn.style.background = "#222"; }, 5000);
+            } else { document.getElementById('math-ui').classList.add('hidden'); }
+            document.getElementById('math-answer').value = "";
+        }
+
+        function cancelMath() { document.getElementById('math-ui').classList.add('hidden'); }
+
+        function triggerJumpscare() {
+            gameActive = false; savedQuestion = null; 
+            clearInterval(clockTimer); clearTimeout(moveTimer); clearTimeout(jumpscareTimer);
+            const zF = sessionStorage.getItem('zerou_facil'), zN = sessionStorage.getItem('zerou_normal'), zD = sessionStorage.getItem('zerou_dificil');
+            sessionStorage.clear(); 
+            if(zF) sessionStorage.setItem('zerou_facil', 'true'); if(zN) sessionStorage.setItem('zerou_normal', 'true'); if(zD) sessionStorage.setItem('zerou_dificil', 'true');
+            document.getElementById('audio-trilha').pause(); document.getElementById('audio-jumpscare').play();
+            document.getElementById('jumpscare-container').classList.remove('hidden');
+            document.getElementById('game-outer-container').classList.add('shake');
+            setTimeout(() => location.reload(), 2500);
+        }
+
+        function winNight() {
+            gameActive = false; savedQuestion = null;
+            clearInterval(clockTimer); clearTimeout(moveTimer);
+            alert("VOCÊ SOBREVIVEU À NOITE!");
+            currentNight++;
+            if(currentNight > 6) { 
+                sessionStorage.setItem('zerou_' + currentDifficulty, 'true');
+                const zF = sessionStorage.getItem('zerou_facil'), zN = sessionStorage.getItem('zerou_normal'), zD = sessionStorage.getItem('zerou_dificil');
+                sessionStorage.clear(); 
+                if(zF) sessionStorage.setItem('zerou_facil', 'true'); if(zN) sessionStorage.setItem('zerou_normal', 'true'); if(zD) sessionStorage.setItem('zerou_dificil', 'true');
+                alert("VOCÊ VENCEU O MODO " + currentDifficulty.toUpperCase() + "!"); location.reload(); 
+            } else { sessionStorage.setItem('night', currentNight); location.reload(); }
+        }
+    </script>
+</body>
+</html>
